@@ -25,7 +25,7 @@ export function client(id: string): User {
 
 export function wipe() {
   sql(`delete from auth.users;
-       update public.settings set penalty_cents = null, video_retention_days = 14, admin_claimed = false`)
+       update public.settings set penalty_cents = null, week_penalty_cents = null, video_retention_days = 14, admin_claimed = false`)
 }
 
 /** Legt einen Nutzer wie bei der Registrierung an; der Profil-Trigger läuft mit. */

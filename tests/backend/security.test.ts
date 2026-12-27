@@ -76,7 +76,7 @@ describe('Rollen', () => {
       await expect(rpc({ sb: anon() }, fn, args), fn).rejects.toThrow('42501')
     await rpc({ sb: anon() }, 'get_clock')
     const stats = await rpc<object>({ sb: anon() }, 'get_public_stats')
-    expect(Object.keys(stats).sort()).toEqual(['accepted_days', 'participants', 'pushups'])
+    expect(Object.keys(stats).sort()).toEqual(['accepted_days', 'participants', 'penalty_cents', 'pushups', 'week_penalty_cents'])
   })
   it('sperrt nicht Freigeschaltete aus', async () => {
     for (const [fn, args] of PARTICIPANT) await expect(rpc(pending, fn, args), fn).rejects.toThrow('not_approved')

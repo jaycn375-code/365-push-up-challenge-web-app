@@ -61,6 +61,8 @@ export interface PublicStats {
   participants: number
   pushups: number
   accepted_days: number
+  penalty_cents: number | null
+  week_penalty_cents: number | null
 }
 
 export interface Penalty {
@@ -70,7 +72,7 @@ export interface Penalty {
   day: string
   day_number: number
   amount_cents: number
-  reason: 'missing_video' | 'rejected_video'
+  reason: 'missing_video' | 'rejected_video' | 'missed_week'
   status: PenaltyStatus
   created_at: string
   settled_at: string | null
@@ -87,6 +89,7 @@ export interface PoolSummary {
 
 export interface Settings {
   penalty_cents: number | null // null = noch nicht festgelegt, dann wird nichts gebucht
+  week_penalty_cents: number | null // Zuschlag je 7 Fehltage am Stück, null = aus
   video_retention_days: number | null // null = Videos nie zum Löschen vorschlagen
 }
 

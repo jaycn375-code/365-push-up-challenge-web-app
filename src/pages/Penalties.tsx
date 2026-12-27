@@ -12,6 +12,7 @@ export default function Penalties() {
   const { data: pool, error, reload } = useLoad(() => api.getPool(), clock)
   const [scope, setScope] = useState<'mine' | 'all'>('mine')
   const fee = settings?.penalty_cents ?? null
+  const week = settings?.week_penalty_cents ?? null
   const before = clock?.phase === 'before'
   if (!pool && !error) return <Loader label="Kasse wird geladen" />
   return (
@@ -34,7 +35,7 @@ export default function Penalties() {
                 <div key={k} className="border-l border-line py-4 pl-3 first:border-0 first:pl-0 sm:pl-5"><dt className="text-sm text-mute">{k}</dt><dd className="figure mt-1.5 text-[clamp(1.25rem,5.6vw,1.8rem)]">{euro(v)}</dd></div>))}
             </dl>)}
           <div className="mt-5 grid gap-2 text-[15px] text-mute">
-            <p className="text-ink">{fee === null ? 'Der Betrag pro Fehltag ist noch nicht festgelegt.' : <>Ein Fehltag kostet <strong>{euro(fee)}</strong>.</>}</p>
+            <p className="text-ink">{fee === null ? 'Der Betrag pro Fehltag ist noch nicht festgelegt.' : <>Ein Fehltag kostet <strong>{euro(fee)}</strong>.{week !== null && <> Fehlen sieben Tage am Stück, kommen <strong>{euro(week)}</strong> dazu.</>}</>}</p>
             <p>Hier wird nichts automatisch abgebucht. Du zahlst direkt an eure Runde, ein Admin markiert die Zahlung danach von Hand.</p>
           </div>
         </section>

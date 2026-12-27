@@ -110,13 +110,62 @@ describe('Kalender, Nachweise und Strafen', () => {
     await calendar(a)
     expect(penalties(a).map((p) => p.amount_cents)).toEqual([200, 200, 200, 900])
     await rpc(admin, 'admin_update_settings', { p_patch: { video_retention_days: null } })
-    expect(await rpc(a, 'get_settings')).toEqual({ penalty_cents: 900, video_retention_days: null })
+    expect(await rpc(a, 'get_settings')).toEqual({ penalty_cents: 900, week_penalty_cents: null, video_retention_days: null })
     await rpc(admin, 'admin_update_settings', { p_patch: { penalty_cents: null } })
     berlin('2027-01-06 10:00:00')
     await calendar(a)
     expect(penalties(a)).toHaveLength(4)
     for (const p_patch of [{ penalty_cents: 0 }, { penalty_cents: -5 }, { penalty_cents: 'x' }, { penalty_cents: 1.5 }, { penalty_cents: 99999999999 }])
       await expect(rpc(admin, 'admin_update_settings', { p_patch })).rejects.toThrow('invalid_settings')
+  })
+
+  const week = (cents: number | null) => sql(`update public.settings set week_penalty_cents = ${cents ?? 'null'}`)
+  const extra = (u: User) => penalties(u).filter((p) => p.reason === 'missed_week').map((p) => [p.day, p.amount_cents])
+
+  it('bucht den Zuschlag erst nach sieben Fehltagen am Stück, je volle Woche einmal', async () => {
+    setPenalty(200); week(1000)
+    berlin('2027-01-07 23:59:59')
+    await calendar(a)
+    expect(extra(a)).toEqual([])
+    berlin('2027-01-08 00:00:00')
+    await Promise.all([1, 2, 3, 4].map(() => calendar(a)))
+    expect(extra(a)).toEqual([['2027-01-07', 1000]])
+    expect(penalties(a).reduce((s, p) => s + p.amount_cents, 0)).toBe(2400)
+    expect((await calendar(a))).toHaveLength(365)
+    berlin('2027-01-14 12:00:00')
+    await calendar(a)
+    expect(extra(a)).toHaveLength(1)
+    berlin('2027-01-15 12:00:00')
+    await calendar(a)
+    expect(extra(a)).toEqual([['2027-01-07', 1000], ['2027-01-14', 1000]])
+    expect(await rpc(a, 'get_pool')).toMatchObject({ my_open_cents: 4800 })
+  })
+
+  it('beginnt die Reihe nach einem Video neu und bucht erlassene Zuschläge nicht erneut', async () => {
+    setPenalty(200); week(1000)
+    berlin('2027-01-04 12:00:00')
+    await submit(a)
+    berlin('2027-01-11 12:00:00')
+    await calendar(a)
+    expect(extra(a)).toEqual([])
+    berlin('2027-01-12 00:00:00')
+    await calendar(a)
+    expect(extra(a)).toEqual([['2027-01-11', 1000]])
+    sql(`update public.penalties set status = 'waived', settled_at = private.now() where kind = 'week' or day = '2027-01-06'`)
+    berlin('2027-01-14 12:00:00')
+    await calendar(a)
+    expect(extra(a)).toHaveLength(1)
+  })
+
+  it('prüft den Zuschlag und lässt sich abschalten', async () => {
+    for (const week_penalty_cents of [0, -1, 'x', 1.5])
+      await expect(rpc(admin, 'admin_update_settings', { p_patch: { week_penalty_cents } })).rejects.toThrow('invalid_settings')
+    await rpc(admin, 'admin_update_settings', { p_patch: { penalty_cents: 200, week_penalty_cents: null } })
+    berlin('2027-01-09 12:00:00')
+    await calendar(a)
+    expect(extra(a)).toEqual([])
+    await rpc(admin, 'admin_update_settings', { p_patch: { week_penalty_cents: 1000 } })
+    expect(extra(a)).toEqual([['2027-01-07', 1000]])
   })
 
   it('beginnt für später Freigeschaltete erst am Tag der Freischaltung', async () => {
@@ -264,7 +313,7 @@ describe('Kalender, Nachweise und Strafen', () => {
     const team = await rpc<TeamMember[]>(a, 'get_team')
     expect(team.find((m) => m.id === a.id)).toMatchObject({ streak: 0 })
     expect(team).toHaveLength(2) // Ben ist nicht freigeschaltet
-    expect(await rpc({ sb: anon() }, 'get_public_stats')).toEqual({ participants: 2, pushups: 5, accepted_days: 2 })
+    expect(await rpc({ sb: anon() }, 'get_public_stats')).toEqual({ participants: 2, pushups: 5, accepted_days: 2, penalty_cents: null, week_penalty_cents: null })
   })
 
   it('beginnt nach Sperre und erneuter Freischaltung neu, ohne Tage dazwischen zu bestrafen', async () => {

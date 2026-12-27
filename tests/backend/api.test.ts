@@ -58,7 +58,7 @@ describe('createSupabaseApi', () => {
     await boss.adminReview(item.id, 'accepted', '', false)
     expect((await user.getCalendar())[4]).toMatchObject({ status: 'accepted', target: 5, has_video: true, review_note: null })
     expect((await user.getTeam()).find((m) => m.id === user_id)).toMatchObject({ pushups: 5, streak: 1, today_done: true })
-    expect(await boss.getPublicStats()).toEqual({ participants: 2, pushups: 5, accepted_days: 1 })
+    expect(await boss.getPublicStats()).toEqual({ participants: 2, pushups: 5, accepted_days: 1, penalty_cents: null, week_penalty_cents: null })
     expect(await boss.adminListSubmissions('pending')).toEqual([])
     expect(await boss.adminListSubmissions('reviewed')).toHaveLength(1)
 

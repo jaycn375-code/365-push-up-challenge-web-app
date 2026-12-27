@@ -12,7 +12,7 @@ let session: Session | null = null
 let days: CalendarDay[] = []
 let penalties: Penalty[] = []
 let reviews: ReviewItem[] = []
-let settings: Settings = { penalty_cents: 500, video_retention_days: 14 }
+let settings: Settings = { penalty_cents: 200, week_penalty_cents: 1000, video_retention_days: 14 }
 let profiles: Profile[] = []
 const videos = new Map<string, string>()
 const sessionSubs = new Set<(s: Session | null) => void>()
@@ -50,10 +50,10 @@ function build(next: Scene) {
       let pen: PenaltyStatus | null = null
       if (status === 'penalty') {
         pen = n < today - 20 ? 'paid' : 'open'
-        penalties.push({ id: `f${p}-${n}`, user_id: `p${p}`, display_name: name, day, day_number: n, amount_cents: 500, reason: 'missing_video', status: pen, created_at: at(addDays(day, 1), 0), settled_at: pen === 'paid' ? at(addDays(day, 4), 12) : null })
+        penalties.push({ id: `f${p}-${n}`, user_id: `p${p}`, display_name: name, day, day_number: n, amount_cents: 200, reason: 'missing_video', status: pen, created_at: at(addDays(day, 1), 0), settled_at: pen === 'paid' ? at(addDays(day, 4), 12) : null })
       }
       if (delivered && n > today - 20) reviews.push({ id, user_id: `p${p}`, display_name: name, day, day_number: n, target: n, status: status as ReviewItem['status'], submitted_at: at(day, 17), reviewed_at: status === 'accepted' || status === 'rejected' ? at(day, 20) : null, review_note: status === 'rejected' ? 'Video bricht nach der Hälfte ab.' : null, size_bytes: 9_400_000 + n * 31_000, has_video: delivered && n > today - 14 })
-      if (p === 0) days.push({ day, day_number: n, target: n, status, submission_id: delivered ? id : null, submitted_at: delivered ? at(day, 17) : null, reviewed_at: status === 'accepted' || status === 'rejected' ? at(day, 20) : null, review_note: status === 'rejected' ? 'Video bricht nach der Hälfte ab.' : null, has_video: delivered && n > today - 14, penalty_cents: pen ? 500 : null, penalty_status: pen })
+      if (p === 0) days.push({ day, day_number: n, target: n, status, submission_id: delivered ? id : null, submitted_at: delivered ? at(day, 17) : null, reviewed_at: status === 'accepted' || status === 'rejected' ? at(day, 20) : null, review_note: status === 'rejected' ? 'Video bricht nach der Hälfte ab.' : null, has_video: delivered && n > today - 14, penalty_cents: pen ? 200 : null, penalty_status: pen })
     }
   })
 }
@@ -83,7 +83,7 @@ export const demoApi: Api = {
     const n = today()
     return { now: now().toISOString(), today: n ? dateOfDay(n) : addDays(START_DATE, -Math.max(1, Math.ceil((START_INSTANT - now().getTime()) / 86_400_000))), phase: n ? 'active' : 'before', day_number: n, target: n, start_date: START_DATE, end_date: END_DATE }
   },
-  async getPublicStats() { const t = await this.getTeam(); return { participants: t.length, pushups: t.reduce((a, m) => a + m.pushups, 0), accepted_days: t.reduce((a, m) => a + m.accepted_days, 0) } },
+  async getPublicStats() { const t = await this.getTeam(); return { participants: t.length, pushups: t.reduce((a, m) => a + m.pushups, 0), accepted_days: t.reduce((a, m) => a + m.accepted_days, 0), penalty_cents: settings.penalty_cents, week_penalty_cents: settings.week_penalty_cents } },
   async getProfile() { return profiles[0]! },
   async updateDisplayName(name) { await wait(); profiles[0] = { ...profiles[0]!, display_name: name } },
   async getSettings() { return settings },

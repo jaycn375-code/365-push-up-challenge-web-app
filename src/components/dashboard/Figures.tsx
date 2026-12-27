@@ -82,11 +82,11 @@ export function PenaltyAccount({ phase, calendar }: { phase: Phase; calendar: Ca
     api.getPool().then((p) => { if (alive) { setPool(p); setError(null) } }, (e: unknown) => { if (alive) setError(errorText(e)) })
     return () => { alive = false }
   }, [api, calendar, tries])
-  const rate = settings?.penalty_cents ?? null
+  const rate = settings?.penalty_cents ?? null, week = settings?.week_penalty_cents ?? null
   return (
     <section aria-labelledby="konto" className="flex h-full flex-col">
       <h2 id="konto" className="display text-2xl">Dein Strafkonto</h2>
-      <p className="mt-2 text-[15px] text-mute">{phase === 'finished' ? 'Abrechnung deines Jahres.' : rate === null ? 'Der Betrag pro verpasstem Tag ist noch nicht festgelegt.' : phase === 'before' ? `Ab dem 1. Januar kostet jeder Tag ohne Video ${euro(rate)}.` : `Ein Tag ohne Video kostet ${euro(rate)}.`}</p>
+      <p className="mt-2 text-[15px] text-mute">{phase === 'finished' ? 'Abrechnung deines Jahres.' : rate === null ? 'Der Betrag pro verpasstem Tag ist noch nicht festgelegt.' : phase === 'before' ? `Ab dem 1. Januar kostet jeder Tag ohne Video ${euro(rate)}.` : `Ein Tag ohne Video kostet ${euro(rate)}.`}{phase !== 'finished' && rate !== null && week !== null && ` Sieben Tage am Stück: ${euro(week)} zusätzlich.`}</p>
       {error ? <div className="mt-5"><Notice tone="error" action={<Button variant="ghost" className="min-h-11 py-2" onClick={() => setTries((t) => t + 1)}>Erneut laden</Button>}>{error}</Notice></div>
         : <dl className="mt-5" aria-busy={!pool}><Line label="Offen">{pool ? euro(pool.my_open_cents) : '…'}</Line><Line label="Bezahlt">{pool ? euro(pool.my_paid_cents) : '…'}</Line></dl>}
       <Link to="/strafkasse" className="group mt-3 flex min-h-12 w-fit items-center gap-2 pt-2 font-semibold text-lilac hover:text-ink">Strafkasse öffnen<ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" aria-hidden /></Link>

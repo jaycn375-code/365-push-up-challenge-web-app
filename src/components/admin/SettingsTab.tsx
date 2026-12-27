@@ -58,6 +58,34 @@ function FeeForm({ current }: { current: number | null }) {
   )
 }
 
+function WeekForm({ current }: { current: number | null }) {
+  const { api, refresh } = useApp()
+  const toast = useToast()
+  const [ask, dialog] = useConfirm()
+  const [on, setOn] = useState(current !== null)
+  const [text, setText] = useState(centsToInput(current ?? 1000))
+  const [error, setError] = useState<string>()
+  const parsed = parseEuro(text)
+  const next = on ? ('cents' in parsed ? parsed.cents : undefined) : null
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (next === undefined) { setError('error' in parsed ? parsed.error : undefined); return }
+    ask({
+      title: next === null ? 'Zuschlag abschalten?' : `${euro(next)} Zuschlag?`, action: next === null ? 'Zuschlag abschalten' : 'Zuschlag speichern',
+      body: <p>{next === null ? 'Es werden keine neuen Zuschläge gebucht. Vorhandene bleiben bestehen.' : 'Noch nicht gebuchte Zuschläge für vergangene Wochen werden sofort nachgebucht. Schon gebuchte Beträge bleiben gleich.'}</p>,
+      run: async () => { await api.adminUpdateSettings({ week_penalty_cents: next }); await refresh(); toast(next === null ? 'Kein Wochenzuschlag mehr.' : `Wochenzuschlag: ${euro(next)}.`) },
+    })
+  }
+  return (
+    <form onSubmit={submit} noValidate className="grid gap-4">
+      {dialog}
+      <Switch checked={on} onChange={(v) => { setOn(v); setError(undefined) }} label="Wochenzuschlag buchen" hint="Gilt nur, solange ein Betrag pro Fehltag festgelegt ist." />
+      {on && <Field label="Zuschlag in Euro" inputMode="decimal" autoComplete="off" value={text} error={error} onChange={(e) => { setText(e.target.value); setError(undefined) }} hint="Wird zu den sieben Fehltagen addiert." />}
+      <Button type="submit" disabled={next === current} className="justify-self-start max-sm:w-full">Zuschlag speichern</Button>
+    </form>
+  )
+}
+
 function RetentionForm({ current, onSaved }: { current: number | null; onSaved: () => Promise<unknown> }) {
   const { api, refresh } = useApp()
   const toast = useToast()
@@ -108,6 +136,7 @@ export function SettingsTab() {
     <>
       {dialog}
       <Block title="Betrag pro Fehltag" text="Wird für jeden Tag gebucht, an dem kein Video eingereicht wurde. Abgelehnte Videos kosten nur, wenn du die Strafe bei der Prüfung ausdrücklich buchst."><FeeForm current={settings.penalty_cents} /></Block>
+      <Block title="Wochenzuschlag" text="Kommt dazu, wenn jemand sieben Tage am Stück kein Video einreicht, danach alle weiteren sieben Tage erneut."><WeekForm current={settings.week_penalty_cents} /></Block>
       <Block title="Aufbewahrung der Videos" text="Videos brauchen viel Speicherplatz. Nach der Frist kannst du sie gesammelt löschen."><RetentionForm current={settings.video_retention_days} onSaved={expired.reload} /></Block>
       <Block title="Abgelaufene Videos" text="Geprüfte Videos, deren Frist vorbei ist, und Reste abgebrochener Uploads.">
         {expired.error ? <LoadError error={expired.error} retry={() => void expired.reload()} /> : !expired.data ? <Loader /> : !videos.length

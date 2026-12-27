@@ -29,7 +29,8 @@ as $$ select p_day - private.start_date() + 1 $$;
 
 create table public.settings (
   id boolean primary key default true check (id),
-  penalty_cents int check (penalty_cents between 1 and 100000), -- null = noch nicht festgelegt
+  penalty_cents int default 200 check (penalty_cents between 1 and 100000), -- pro Fehltag; null = nichts buchen
+  week_penalty_cents int default 1000 check (week_penalty_cents between 1 and 100000), -- zusätzlich je 7 Fehltage am Stück; null = aus
   video_retention_days int default 14 check (video_retention_days between 1 and 3650),
   admin_claimed boolean not null default false -- erster Admin wurde vergeben
 );
@@ -79,12 +80,15 @@ create table public.penalties (
   user_id uuid not null references public.profiles (id) on delete cascade,
   day date not null check (day between date '2027-01-01' and date '2027-12-31'),
   amount_cents int not null check (amount_cents > 0),
-  reason text not null check (reason in ('missing_video', 'rejected_video')),
+  -- 'day' = einzelner Fehltag, 'week' = Zuschlag, gebucht am siebten Fehltag in Folge
+  kind text not null default 'day' check (kind in ('day', 'week')),
+  reason text not null check (reason in ('missing_video', 'rejected_video', 'missed_week')),
   status text not null default 'open' check (status in ('open', 'paid', 'waived')),
   created_at timestamptz not null default private.now(),
   settled_at timestamptz,
   settled_by uuid references public.profiles (id) on delete set null,
-  unique (user_id, day),
+  unique (user_id, day, kind),
+  check ((kind = 'week') = (reason = 'missed_week')),
   check ((status = 'open') = (settled_at is null))
 );
 create index penalties_settled_by_idx on public.penalties (settled_by);
@@ -167,9 +171,9 @@ as $$ select p_started is not null and (p_day = private.today() or private.now()
 
 -- Idempotent. Bucht nur vergangene Tage ab dem persönlichen Start und nur bei festgelegtem Betrag.
 create function private.book_missing_penalties() returns int language plpgsql security definer set search_path = '' as $$
-declare v_cents int; v_count int;
+declare v_cents int; v_week int; v_count int; r record;
 begin
-  select penalty_cents into v_cents from public.settings;
+  select penalty_cents, week_penalty_cents into v_cents, v_week from public.settings;
   if v_cents is null or private.today() <= private.start_date() then return 0; end if;
 
   insert into public.penalties (user_id, day, amount_cents, reason)
@@ -183,8 +187,28 @@ begin
     and (s.id is null
       or (s.status = 'uploading' and not private.upload_open(s.day, s.upload_started_at))
       or (s.status = 'rejected' and s.penalty_due))
-  on conflict (user_id, day) do nothing;
+  on conflict (user_id, day, kind) do nothing;
   get diagnostics v_count = row_count;
+
+  -- Wochenzuschlag: jeder siebte Tag einer lückenlosen Reihe ohne Video. Erlassene Tage unterbrechen
+  -- die Reihe. Liegt schon ein Zuschlag in der Nähe, zählt kein Tag doppelt.
+  if v_week is not null then
+    for r in
+      select x.user_id, x.day from (
+        select g.user_id, g.day, row_number() over (partition by g.user_id, g.grp order by g.day) as pos from (
+          select p.user_id, p.day, p.day - (row_number() over (partition by p.user_id order by p.day))::int as grp
+          from public.penalties p
+          where p.kind = 'day' and p.reason = 'missing_video' and p.status <> 'waived') g) x
+      where x.pos % 7 = 0 order by x.user_id, x.day
+    loop
+      insert into public.penalties (user_id, day, kind, amount_cents, reason)
+      select r.user_id, r.day, 'week', v_week, 'missed_week'
+      where not exists (select 1 from public.penalties w
+        where w.user_id = r.user_id and w.kind = 'week' and abs(w.day - r.day) < 7)
+      on conflict (user_id, day, kind) do nothing;
+      if found then v_count := v_count + 1; end if;
+    end loop;
+  end if;
   return v_count;
 end $$;
 
@@ -204,7 +228,9 @@ create function public.get_public_stats() returns jsonb language sql stable secu
   select jsonb_build_object(
     'participants', (select count(*) from public.profiles where approved),
     'pushups', coalesce(sum(private.day_number(day)), 0),
-    'accepted_days', count(*))
+    'accepted_days', count(*),
+    'penalty_cents', (select penalty_cents from public.settings),
+    'week_penalty_cents', (select week_penalty_cents from public.settings))
   from public.submissions where status = 'accepted'
 $$;
 
@@ -231,7 +257,7 @@ end $$;
 create function public.get_settings() returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
   perform private.require_approved();
-  return (select jsonb_build_object('penalty_cents', penalty_cents, 'video_retention_days', video_retention_days)
+  return (select jsonb_build_object('penalty_cents', penalty_cents, 'week_penalty_cents', week_penalty_cents, 'video_retention_days', video_retention_days)
     from public.settings);
 end $$;
 
@@ -257,7 +283,7 @@ begin
     pe.amount_cents, pe.status
   from (select private.start_date() + n as d from generate_series(0, 364) n) c
   left join public.submissions s on s.user_id = v_uid and s.day = c.d and s.status <> 'uploading'
-  left join public.penalties pe on pe.user_id = v_uid and pe.day = c.d
+  left join public.penalties pe on pe.user_id = v_uid and pe.day = c.d and pe.kind = 'day'
   order by c.d;
 end $$;
 
@@ -316,7 +342,7 @@ begin
       'id', pe.id, 'user_id', pe.user_id, 'display_name', p.display_name, 'day', pe.day,
       'day_number', private.day_number(pe.day), 'amount_cents', pe.amount_cents, 'reason', pe.reason,
       'status', pe.status, 'created_at', pe.created_at, 'settled_at', pe.settled_at)
-      order by pe.day desc, p.display_name, pe.id), '[]')
+      order by pe.day desc, p.display_name, pe.kind, pe.id), '[]')
     from public.penalties pe join public.profiles p on p.id = pe.user_id
     where p_scope is distinct from 'mine' or pe.user_id = v_uid);
 end $$;
@@ -424,13 +450,13 @@ begin
   if p_decision = 'accepted' then
     if private.video_changed(v_row.path, v_row.object_version) then raise exception 'video_changed'; end if;
     update public.penalties set status = 'waived', settled_at = private.now(), settled_by = v_admin
-    where user_id = v_row.user_id and day = v_row.day and status = 'open';
+    where user_id = v_row.user_id and day = v_row.day and kind = 'day' and status = 'open';
   elsif p_book_penalty then
     select penalty_cents into v_cents from public.settings;
     if v_cents is not null then
       insert into public.penalties (user_id, day, amount_cents, reason)
       values (v_row.user_id, v_row.day, v_cents, 'rejected_video')
-      on conflict (user_id, day) do update
+      on conflict (user_id, day, kind) do update
         set status = 'open', reason = excluded.reason, settled_at = null, settled_by = null
         where penalties.status = 'waived';
     end if;
@@ -493,6 +519,7 @@ begin
   begin
     update public.settings set
       penalty_cents = case when p_patch ? 'penalty_cents' then (p_patch ->> 'penalty_cents')::int else penalty_cents end,
+      week_penalty_cents = case when p_patch ? 'week_penalty_cents' then (p_patch ->> 'week_penalty_cents')::int else week_penalty_cents end,
       video_retention_days = case when p_patch ? 'video_retention_days' then (p_patch ->> 'video_retention_days')::int else video_retention_days end
     where id;
   exception when check_violation or invalid_text_representation or numeric_value_out_of_range then

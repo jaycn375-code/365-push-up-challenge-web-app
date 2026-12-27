@@ -8,7 +8,7 @@ import { GymFilm } from '@/components/cinematics/GymFilm'
 import { Logo } from '@/components/shell/Shell'
 import { CountUp, EASE, Reveal, cx } from '@/components/ui'
 import { pushupsThrough, TOTAL_DAYS, TOTAL_PUSHUPS } from '@/lib/challenge'
-import { num } from '@/lib/format'
+import { euro, num } from '@/lib/format'
 import { useApp } from '@/state/app'
 import { MainAction } from './Hero'
 import { Ramp } from './Ramp'
@@ -84,10 +84,22 @@ const RULES: [string, string][] = [
   ['Tagesziel', 'Tag 1 ist ein Liegestütz, Tag 2 sind zwei, Tag 365 sind 365.'],
   ['Nachweis', 'Jeden Tag ein Video, hochgeladen bis Mitternacht Berliner Zeit.'],
   ['Prüfung', 'Admins sehen sich jedes Video selbst an und akzeptieren es oder lehnen es ab.'],
-  ['Strafkasse', 'Fehlt ein Nachweis, wird das in der Strafkasse gebucht. Automatisch abgebucht wird nichts.'],
+  ['Strafkasse', ''], // Text mit den aktuellen Beträgen, siehe feeText
   ['Privatsphäre', 'Deine Videos sehen nur du und die Admins. Öffentlich sind nur Gesamtzahlen ohne Namen.'],
 ]
+function feeText(s: PublicStats | null) {
+  if (!s?.penalty_cents) return 'Fehlt ein Nachweis, wird das in der Strafkasse gebucht. Automatisch abgebucht wird nichts.'
+  const week = s.week_penalty_cents ? ` Fehlen sieben Tage am Stück, kommen ${euro(s.week_penalty_cents)} dazu.` : ''
+  return `Ein Tag ohne Video kostet ${euro(s.penalty_cents)}.${week} Automatisch abgebucht wird nichts.`
+}
 function Rules() {
+  const { api } = useApp()
+  const [stats, setStats] = useState<PublicStats | null>(null)
+  useEffect(() => {
+    let alive = true
+    api.getPublicStats().then((s) => { if (alive) setStats(s) }, () => {}) // ohne Zahlen bleibt der allgemeine Satz
+    return () => { alive = false }
+  }, [api])
   return (
     <section aria-labelledby="regeln" className="border-y border-white/6 bg-coal">
       <div className="wrap grid gap-10 py-24 sm:py-36 lg:grid-cols-[5fr_7fr] lg:gap-20">
@@ -95,7 +107,7 @@ function Rules() {
         <dl>{RULES.map(([t, d], i) => (
           <motion.div key={t} className="relative py-6 sm:grid sm:grid-cols-[11rem_1fr] sm:gap-6 sm:py-8" initial={{ opacity: 0, x: 40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, margin: '0px 0px -12% 0px' }} transition={{ duration: 0.8, ease: EASE }}>
             {i > 0 && <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-line" />}
-            <dt className="display text-2xl">{t}</dt><dd className="mt-2 text-[17px] text-mute sm:mt-0">{d}</dd>
+            <dt className="display text-2xl">{t}</dt><dd className="mt-2 text-[17px] text-mute sm:mt-0">{t === 'Strafkasse' ? feeText(stats) : d}</dd>
           </motion.div>))}
         </dl>
       </div>
