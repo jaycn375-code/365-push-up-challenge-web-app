@@ -1,0 +1,58 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/saira/standard.css';
+@import '@fontsource-variable/inter/wght.css';
+
+/* Designsystem „Arena“: Schwarz, Anthrazit, ein Violett, weißes Licht. */
+@theme {
+  --color-void: #07060b;
+  --color-coal: #0f0d15;
+  --color-panel: #16131f;
+  --color-raise: #211c2e;
+  --color-line: #322b44;
+  --color-ink: #f6f3fc;
+  --color-mute: #aaa1bd;
+  --color-faint: #8a80a0;
+  --color-violet: #8b3dff;
+  --color-lilac: #b98aff;
+  --color-frost: #e9dcff;
+  --color-go: #6ff2c0;
+  --color-wait: #ffc861;
+  --color-stop: #ff6b81;
+  --font-display: 'Saira Variable', 'Arial Narrow', sans-serif;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --ease-cine: cubic-bezier(0.16, 1, 0.3, 1);
+  --radius-panel: 1.25rem;
+}
+
+:root { color-scheme: dark; }
+@layer base {
+  html { background: var(--color-void); scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100dvh; background: var(--color-void); color: var(--color-ink); font-family: var(--font-sans); line-height: 1.55; overflow-x: clip; -webkit-font-smoothing: antialiased; }
+  * { min-width: 0; }
+  button, a, [role='button'] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-lilac); outline-offset: 3px; border-radius: 6px; }
+  h1, h2, h3 { text-wrap: balance; }
+  ::selection { background: var(--color-violet); color: #fff; }
+}
+
+/* Breite, schwere Sportschrift für Titel und Zahlen */
+@utility display { font-family: var(--font-display); font-weight: 800; font-stretch: 112%; line-height: 0.95; letter-spacing: -0.015em; }
+@utility figure { font-family: var(--font-display); font-weight: 700; font-stretch: 88%; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* Glasfläche: Lichtkante oben, Tiefe unten. backdrop-blur nur wo etwas dahinter liegt (glass-blur). */
+@utility glass {
+  position: relative; border-radius: var(--radius-panel); border: 1px solid rgb(185 138 255 / 0.14);
+  background: linear-gradient(180deg, rgb(41 35 57 / 0.72), rgb(18 15 26 / 0.82));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 24px 48px -28px rgb(0 0 0 / 0.9);
+}
+@utility glass-blur { backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3); }
+
+@utility wrap { width: 100%; max-width: 1240px; margin-inline: auto; padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); }
+
+@keyframes sweep { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(320%) skewX(-18deg); } }
+@keyframes pulse-dot { 50% { opacity: 0.35; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

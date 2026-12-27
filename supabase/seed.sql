@@ -1,0 +1,1 @@
+-- Bewusst leer: Der erste registrierte Nutzer wird Admin, Testdaten legen die Tests selbst an.

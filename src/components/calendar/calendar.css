@@ -1,0 +1,8 @@
+@keyframes cal-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes cal-grow { from { transform: scaleY(0); } }
+.cal-cell { animation: cal-in 0.45s var(--ease-cine) backwards; animation-delay: calc(var(--i) * 9ms); }
+.cal-fill { transform-origin: bottom; animation: cal-grow 0.8s var(--ease-cine) backwards; animation-delay: calc(var(--i) * 9ms + 120ms); }
+.cal-ramp { transform-origin: bottom; animation: cal-grow 0.9s var(--ease-cine) backwards; animation-delay: calc(var(--i) * 45ms); }
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: reduce) { .cal-cell, .cal-fill, .cal-ramp { animation: none; } }
